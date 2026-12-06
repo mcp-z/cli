@@ -78,7 +78,7 @@
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
     "@types/mocha": "^10.0.10",
-    "@types/node": "^22",
+    "@types/node": "^20",
     "express": "^5.0.0",
     "fs-remove-compat": "^1.0.4",
     "get-port": "5.1.1",

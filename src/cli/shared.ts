@@ -1,5 +1,7 @@
-import type { ParseArgsOptionsConfig } from 'node:util';
 import { parseArgs } from 'node:util';
+
+// derived from parseArgs: @types/node 20 does not export this type by name
+type ParseArgsOptionsConfig = NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']>;
 
 type Values = Record<string, string | boolean | undefined>;
 
