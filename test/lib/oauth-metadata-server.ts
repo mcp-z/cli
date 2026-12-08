@@ -13,6 +13,8 @@ export interface OAuthMetadataServerOptions {
   tokenEndpoint?: boolean;
   /** The token endpoint refuses the refresh with \`invalid_grant\`, as a server does for a revoked sign-in. */
   refuseRefresh?: boolean;
+  /** Receives each registration request body; the server then refuses it with `invalid_client_metadata`. */
+  onRegister?: (body: Record<string, unknown>) => void;
 }
 
 export const SAVED_REFRESH_TOKEN = 'saved-refresh';
@@ -33,6 +35,17 @@ export default async function startOAuthMetadataServer(options: OAuthMetadataSer
       res.setHeader('Content-Type', 'application/json');
       const endpoints = options.tokenEndpoint ? { authorization_endpoint: `${baseUrl}/oauth/authorize`, token_endpoint: `${baseUrl}/oauth/token`, response_types_supported: ['code'], code_challenge_methods_supported: ['S256'] } : {};
       res.end(JSON.stringify({ issuer: baseUrl, registration_endpoint: `${baseUrl}/oauth/register`, ...endpoints }));
+      return;
+    }
+    if (options.onRegister && pathname === '/oauth/register') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        options.onRegister?.(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'invalid_client_metadata' }));
+      });
       return;
     }
     if (options.tokenEndpoint && pathname === '/oauth/token') {

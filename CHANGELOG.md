@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.3] - 2026-12-07
+
+### Fixed
+
+- Signing in by dynamic client registration now registers under the name `mcp-z`, so a server that refuses a registration without a name no longer rejects the sign-in. Requires `@mcp-z/client` 2.8.
+
 ## [1.4.1] - 2026-11-20
 
 ### Changed

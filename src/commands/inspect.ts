@@ -8,7 +8,7 @@
 import { createServerRegistry, type PromptArgument, type ServerRegistry, type ServersConfig, type VersionNegotiationOptions } from '@mcp-z/client';
 import * as fs from 'fs';
 import * as path from 'path';
-import { clientInfo } from '../lib/client-info.ts';
+import { clientInfo, oauthOptions } from '../lib/client-info.ts';
 import findConfigPath from '../lib/find-config-path.ts';
 import { eraNegotiationError, protocolToVersionNegotiation } from '../lib/protocol.ts';
 import { isHttpServer, type ServerConfig } from '../types.ts';
@@ -93,6 +93,7 @@ export async function inspectCommand(opts: InspectOptions = {}): Promise<void> {
     registry = createServerRegistry(servers, {
       cwd: configDir,
       clientInfo: clientInfo(),
+      oauth: oauthOptions(),
       dialects: opts.attach ? [] : ['servers', 'start'], // Empty dialects = no spawning
     });
 
@@ -155,7 +156,7 @@ async function inspectServer(serverName: string, servers: ServersConfig, registr
       throw new Error(`Stdio server ${serverName} missing required "command" field`);
     }
 
-    const client = await registry.connect(serverName, versionNegotiation !== undefined ? { versionNegotiation } : undefined);
+    const client = await registry.connect(serverName, { oauth: oauthOptions(), ...(versionNegotiation !== undefined && { versionNegotiation }) });
 
     // Collect content based on flags
     const needsTools = opts.tools || shouldShowSummary(opts);

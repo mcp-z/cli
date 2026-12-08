@@ -8,7 +8,7 @@
 import { type CapabilityType, createServerRegistry, type SearchField, type SearchOptions, type SearchResponse, type ServerRegistry } from '@mcp-z/client';
 import * as fs from 'fs';
 import * as path from 'path';
-import { clientInfo } from '../lib/client-info.ts';
+import { clientInfo, oauthOptions } from '../lib/client-info.ts';
 import findConfigPath from '../lib/find-config-path.ts';
 import { eraNegotiationError, protocolToVersionNegotiation } from '../lib/protocol.ts';
 
@@ -64,6 +64,7 @@ export async function searchCommand(query: string, opts: SearchCommandOptions = 
     registry = createServerRegistry(servers, {
       cwd: configDir,
       clientInfo: clientInfo(),
+      oauth: oauthOptions(),
       dialects: opts.attach ? [] : ['servers', 'start'], // Empty dialects = no spawning
     });
 
@@ -72,7 +73,7 @@ export async function searchCommand(query: string, opts: SearchCommandOptions = 
 
     for (const serverName of serverNames) {
       try {
-        await registry.connect(serverName, versionNegotiation !== undefined ? { versionNegotiation } : undefined);
+        await registry.connect(serverName, { oauth: oauthOptions(), ...(versionNegotiation !== undefined && { versionNegotiation }) });
       } catch (error) {
         // Log connection errors but continue with other servers
         // A pinned connection against a server that cannot serve the revision fails with

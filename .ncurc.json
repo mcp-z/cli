@@ -1,4 +1,4 @@
 {
   "upgrade": true,
-  "reject": ["get-port", "@types/node"]
+  "reject": ["get-port", "@types/node", "@inquirer/checkbox", "@inquirer/confirm", "@inquirer/input", "@inquirer/password", "@inquirer/select"]
 }

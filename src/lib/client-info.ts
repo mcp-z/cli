@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import moduleRoot from 'module-root-sync';
 import * as path from 'path';
 import * as url from 'url';
-import { CLIENT_NAME } from '../constants.ts';
+import { CLIENT_NAME, OAUTH_CLIENT_NAME } from '../constants.ts';
 
 const __dirname = path.dirname(typeof __filename !== 'undefined' ? __filename : url.fileURLToPath(import.meta.url));
 
@@ -30,4 +30,9 @@ export function packageVersion(): string {
 /** The clientInfo every server connection made by this cli sends; throws when the cli's own version cannot be read. */
 export function clientInfo(): { name: string; version: string } {
   return { name: CLIENT_NAME, version: readPackageVersion() };
+}
+
+/** The `oauth` option of every server connection made by this cli. */
+export function oauthOptions(): { clientName: string } {
+  return { clientName: OAUTH_CLIENT_NAME };
 }
