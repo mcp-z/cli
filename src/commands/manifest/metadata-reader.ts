@@ -53,7 +53,9 @@ export interface MetadataReaderOptions {
 }
 
 // `require` exists in the CJS build only; the ESM build needs one made from its own URL
-const _require = typeof require === 'undefined' ? Module.createRequire(import.meta.url) : require;
+// `node -e`, `node -p` and stdin scripts define require and __filename as globals, so a typeof check alone
+// sends the ESM build down the CJS branch there; only the CJS build has module-scoped bindings that differ from the globals.
+const _require = typeof require !== 'undefined' && require !== global.require ? require : Module.createRequire(import.meta.url);
 
 /** The named server has no server.json installed (as opposed to one that exists but is unreadable or invalid). */
 export class ServerNotFoundError extends Error {
