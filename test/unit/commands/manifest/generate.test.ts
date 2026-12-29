@@ -19,12 +19,28 @@ const mockPromptForEnvVars = async (_serverName: string, envVars: { name: string
   return result;
 };
 
+// Scratch server.json files are read back through the real MetadataReader, schema validation included.
+const realReaderDir = path.resolve('.tmp', 'generate-real-reader');
+let realReaderCount = 0;
+async function readWithRealReader(serverJson: ServerMetadata): Promise<{ metadata: ServerMetadata; metadataReader: MetadataReader }> {
+  const root = path.join(realReaderDir, String(realReaderCount++));
+  const serverDir = path.join(root, 'server-test');
+  fs.mkdirSync(serverDir, { recursive: true });
+  fs.writeFileSync(path.join(serverDir, 'server.json'), JSON.stringify(serverJson, null, 2));
+
+  const metadataReader = new MetadataReader({ monorepoPath: root, nodeModulesPath: path.join(root, 'no-node-modules'), moduleResolutionPaths: [root] });
+  return { metadata: await metadataReader.readServerMetadata('test'), metadataReader };
+}
+
 describe('manifest generate command', () => {
   const tmpDir = path.join('.tmp', 'generate-combinations-tests');
 
   before(() => {
     // Create temp directory for test files
     fs.mkdirSync(tmpDir, { recursive: true });
+    // Start each run from a clean real-reader folder
+    safeRmSync(realReaderDir, { recursive: true, force: true });
+    realReaderCount = 0;
   });
 
   after(() => {
@@ -32,6 +48,7 @@ describe('manifest generate command', () => {
     try {
       // Recursively remove directory and all contents
       safeRmSync(tmpDir, { recursive: true, force: true });
+      safeRmSync(realReaderDir, { recursive: true, force: true });
     } catch (_error) {
       // Ignore close errors
     }
@@ -103,8 +120,8 @@ describe('manifest generate command', () => {
     const outputDir = path.join(tmpDir, 'generated-configs');
 
     // Mock server metadata
-    const mockMetadata: ServerMetadata = {
-      name: 'test-server',
+    const serverJson: ServerMetadata = {
+      name: 'test-org/test-server',
       description: 'Test server',
       version: '1.0.0',
       title: 'Test Server',
@@ -176,14 +193,13 @@ describe('manifest generate command', () => {
       ],
     };
 
-    // Mock metadata reader
-    const mockMetadataReader: Pick<MetadataReader, 'readServerMetadata' | 'getPackageForTransport' | 'discoverInstalledServers'> = {
-      readServerMetadata: async () => mockMetadata,
-      getPackageForTransport: (metadata: ServerMetadata, transport: 'stdio' | 'streamable-http') => {
-        return metadata.packages.find((p) => p.transport.type === transport);
-      },
-      discoverInstalledServers: async () => [],
-    };
+    // The real reader over a real server.json (see readWithRealReader)
+    let metadata: ServerMetadata;
+    let metadataReader: MetadataReader;
+
+    before(async () => {
+      ({ metadata, metadataReader } = await readWithRealReader(serverJson));
+    });
 
     beforeEach(() => {
       // Clean output directory before each test
@@ -221,8 +237,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@mcp-z/mcp-gmail',
-          metadata: mockMetadata,
-          metadataReader: mockMetadataReader,
+          metadata,
+          metadataReader,
         },
         mockPromptForEnvVars
       );
@@ -271,8 +287,8 @@ describe('manifest generate command', () => {
           transport: 'http',
           outputDir,
           packageName: '@mcp-z/mcp-gmail',
-          metadata: mockMetadata,
-          metadataReader: mockMetadataReader,
+          metadata,
+          metadataReader,
         },
         mockPromptForEnvVars
       );
@@ -314,11 +330,10 @@ describe('manifest generate command', () => {
       // Spy on getPackageForTransport: the type/url/args assertions below don't
       // depend on which package was resolved, so they can't catch a regression.
       const getPackageForTransportCalls: string[] = [];
-      const spyMetadataReader: Pick<MetadataReader, 'readServerMetadata' | 'getPackageForTransport' | 'discoverInstalledServers'> = {
-        ...mockMetadataReader,
-        getPackageForTransport: (metadata: ServerMetadata, transport: 'stdio' | 'streamable-http') => {
+      const spyMetadataReader: Pick<MetadataReader, 'getPackageForTransport'> = {
+        getPackageForTransport: (meta: ServerMetadata, transport: 'stdio' | 'streamable-http') => {
           getPackageForTransportCalls.push(transport);
-          return mockMetadataReader.getPackageForTransport(metadata, transport);
+          return metadataReader.getPackageForTransport(meta, transport);
         },
       };
 
@@ -329,7 +344,7 @@ describe('manifest generate command', () => {
           transport: 'streamable-http',
           outputDir,
           packageName: '@mcp-z/mcp-gmail',
-          metadata: mockMetadata,
+          metadata,
           metadataReader: spyMetadataReader,
         },
         mockPromptForEnvVars
@@ -370,8 +385,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@mcp-z/server-test',
-          metadata: mockMetadata,
-          metadataReader: mockMetadataReader,
+          metadata,
+          metadataReader,
         },
         mockPromptForEnvVars
       );
@@ -407,8 +422,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@mcp-z/server-test',
-          metadata: mockMetadata,
-          metadataReader: mockMetadataReader,
+          metadata,
+          metadataReader,
         },
         mockPromptForEnvVars
       );
@@ -445,8 +460,8 @@ describe('manifest generate command', () => {
         dimensionValues: {},
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test-server',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test-server',
         description: 'Test',
         version: '1.0.0',
         title: 'Test',
@@ -464,11 +479,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -477,8 +488,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
         },
         mockPromptForEnvVars
       );
@@ -517,8 +528,8 @@ describe('manifest generate command', () => {
         },
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test-server',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test-server',
         description: 'Test',
         version: '1.0.0',
         title: 'Test',
@@ -536,11 +547,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -549,8 +556,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
         },
         mockPromptForEnvVars
       );
@@ -589,8 +596,8 @@ describe('manifest generate command', () => {
         },
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test-server',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test-server',
         description: 'Test',
         version: '1.0.0',
         title: 'Test',
@@ -609,11 +616,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -622,8 +625,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
         },
         mockPromptForEnvVars
       );
@@ -661,8 +664,8 @@ describe('manifest generate command', () => {
         },
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test-server',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test-server',
         description: 'Test',
         version: '1.0.0',
         title: 'Test',
@@ -681,11 +684,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -694,8 +693,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
         },
         mockPromptForEnvVars
       );
@@ -731,8 +730,8 @@ describe('manifest generate command', () => {
         dimensionValues: { '--base-url': 'http://localhost:9005' },
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test-server',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test-server',
         description: 'Test',
         version: '1.0.0',
         title: 'Test',
@@ -750,11 +749,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -763,8 +758,8 @@ describe('manifest generate command', () => {
           transport: 'http',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
           httpHost: 'localhost',
           httpPort: 3000,
         },
@@ -817,8 +812,8 @@ describe('manifest generate command', () => {
         dimensionValues: {},
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test',
         description: 'Test server',
         version: '1.0.0',
         title: 'Test Server',
@@ -835,11 +830,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -848,8 +839,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
         },
         mockPromptForEnvVars
       );
@@ -879,8 +870,8 @@ describe('manifest generate command', () => {
         dimensionValues: {},
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test',
         description: 'Test server',
         version: '1.0.0',
         title: 'Test Server',
@@ -888,7 +879,7 @@ describe('manifest generate command', () => {
           {
             registryType: 'npm',
             identifier: '@test/server',
-            transport: { type: 'streamable-http' },
+            transport: { type: 'streamable-http', url: 'http://localhost:3000/mcp' },
             runtimeHint: 'npx',
             runtimeArguments: [],
             environmentVariables: [],
@@ -897,11 +888,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -910,8 +897,8 @@ describe('manifest generate command', () => {
           transport: 'http',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
           httpHost: 'localhost',
           httpPort: 3000,
         },
@@ -955,8 +942,8 @@ describe('manifest generate command', () => {
         dimensionValues: {},
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test',
         description: 'Test',
         version: '1.0.0',
         title: 'Test',
@@ -971,11 +958,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -984,8 +967,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
         },
         mockPromptForEnvVars
       );
@@ -1016,8 +999,8 @@ describe('manifest generate command', () => {
         dimensionValues: {},
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test',
         description: 'Test',
         version: '1.0.0',
         title: 'Test',
@@ -1032,11 +1015,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -1045,8 +1024,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
         },
         mockPromptForEnvVars
       );
@@ -1077,8 +1056,8 @@ describe('manifest generate command', () => {
         dimensionValues: {},
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test',
         description: 'Test',
         version: '1.0.0',
         title: 'Test',
@@ -1093,11 +1072,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -1106,8 +1081,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
         },
         mockPromptForEnvVars
       );
@@ -1770,8 +1745,8 @@ describe('manifest generate command', () => {
         dimensionValues: { AUTH_MODE: 'loopback-oauth' },
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test-server',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test-server',
         description: 'Test',
         version: '1.0.0',
         title: 'Test',
@@ -1790,11 +1765,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -1803,8 +1774,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
           quick: true, // Matrix mode uses quick
         },
         mockPromptForEnvVars
@@ -1835,8 +1806,8 @@ describe('manifest generate command', () => {
         dimensionValues: { AUTH_MODE: 'dcr', DCR_MODE: 'self-hosted' },
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test-server',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test-server',
         description: 'Test',
         version: '1.0.0',
         title: 'Test',
@@ -1855,11 +1826,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -1868,8 +1835,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
           quick: true,
         },
         mockPromptForEnvVars
@@ -1900,8 +1867,8 @@ describe('manifest generate command', () => {
         dimensionValues: { AUTH_MODE: 'loopback-oauth' },
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test-server',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test-server',
         description: 'Test',
         version: '1.0.0',
         title: 'Test',
@@ -1920,11 +1887,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -1933,8 +1896,8 @@ describe('manifest generate command', () => {
           transport: 'stdio',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
           quick: true,
         },
         mockPromptForEnvVars
@@ -1962,8 +1925,8 @@ describe('manifest generate command', () => {
         dimensionValues: { AUTH_MODE: 'loopback-oauth' },
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test-server',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test-server',
         description: 'Test',
         version: '1.0.0',
         title: 'Test',
@@ -1978,11 +1941,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       await generateConfigFile(
         {
@@ -1991,8 +1950,8 @@ describe('manifest generate command', () => {
           transport: 'http',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
           httpHost: 'localhost',
           httpPort: 3000,
           quick: true,
@@ -2027,8 +1986,8 @@ describe('manifest generate command', () => {
         dimensionValues: { AUTH_MODE: 'loopback-oauth' },
       };
 
-      const mockMetadata: ServerMetadata = {
-        name: 'test-server',
+      const serverJson: ServerMetadata = {
+        name: 'test-org/test-server',
         description: 'Test',
         version: '1.0.0',
         title: 'Test',
@@ -2043,11 +2002,7 @@ describe('manifest generate command', () => {
         ],
       };
 
-      const mockReader: Pick<MetadataReader, 'getPackageForTransport'> = {
-        getPackageForTransport: (metadata: ServerMetadata, transport: string) => {
-          return metadata.packages.find((p) => p.transport.type === transport);
-        },
-      };
+      const { metadata, metadataReader } = await readWithRealReader(serverJson);
 
       // Use 'http' as the transport (this is what createConfigChoices returns)
       await generateConfigFile(
@@ -2057,8 +2012,8 @@ describe('manifest generate command', () => {
           transport: 'http',
           outputDir,
           packageName: '@test/server',
-          metadata: mockMetadata,
-          metadataReader: mockReader,
+          metadata,
+          metadataReader,
           httpHost: 'localhost',
           httpPort: 6001,
           quick: true,
