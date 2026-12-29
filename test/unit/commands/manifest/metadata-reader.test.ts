@@ -3,6 +3,7 @@ import assert from 'assert';
 import * as fs from 'fs';
 import { safeRmSync } from 'fs-remove-compat';
 import * as path from 'path';
+import { symlinkOrSkip } from '../../../lib/symlink-or-skip.ts';
 
 describe('MetadataReader', () => {
   const fixturesPath = path.join(process.cwd(), 'test/fixtures/metadata');
@@ -61,16 +62,6 @@ describe('MetadataReader', () => {
     const scanDir = path.join('.tmp', 'metadata-reader-scan');
     const serverJson = JSON.stringify({ name: 'x', description: 'x', version: '1.0.0', title: 'x', packages: [] });
     const none = path.join(scanDir, 'none');
-
-    // Symlinks need a privilege some Windows accounts lack: a genuine capability absence
-    function symlinkOrSkip(ctx: Mocha.Context, target: string, link: string): void {
-      try {
-        fs.symlinkSync(target, link);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'EPERM') ctx.skip();
-        throw error;
-      }
-    }
 
     beforeEach(() => {
       safeRmSync(scanDir, { recursive: true, force: true });

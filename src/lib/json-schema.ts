@@ -66,6 +66,7 @@ export async function validateSchema(serverJson: unknown, serverName: string): P
   });
 
   // Add format validators (uri, email, etc.) to silence warnings
+  // @ts-expect-error ajv-formats types describe its ES module build as CommonJS
   addFormats(ajv);
 
   const validate = ajv.compile(schema);
