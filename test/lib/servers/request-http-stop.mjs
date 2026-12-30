@@ -16,7 +16,6 @@ if (!urlString) {
         response.once('end', () => resolve(response.statusCode));
       });
       request.once('error', reject);
-      request.setTimeout(1500, () => request.destroy(new Error('Shutdown request timed out')));
       request.end();
     });
     if (status !== 202) {

@@ -8,7 +8,8 @@ import { CLIENT_NAME, OAUTH_CLIENT_NAME } from '../constants.ts';
 // sends the ESM build down the CJS branch there; only the CJS build has module-scoped bindings that differ from the globals.
 const __dirname = path.dirname(typeof __filename !== 'undefined' && __filename !== global.__filename ? __filename : url.fileURLToPath(import.meta.url));
 
-function readPackageVersion(): string {
+/** The cli's own version; throws, naming the file, when its package.json cannot be read. */
+export function packageVersion(): string {
   let file = __dirname;
   try {
     file = path.join(moduleRoot(__dirname), 'package.json');
@@ -20,18 +21,9 @@ function readPackageVersion(): string {
   }
 }
 
-/** The version `--version` prints: the cli's own, or 'unknown' when its package.json cannot be read. */
-export function packageVersion(): string {
-  try {
-    return readPackageVersion();
-  } catch {
-    return 'unknown';
-  }
-}
-
 /** The clientInfo every server connection made by this cli sends; throws when the cli's own version cannot be read. */
 export function clientInfo(): { name: string; version: string } {
-  return { name: CLIENT_NAME, version: readPackageVersion() };
+  return { name: CLIENT_NAME, version: packageVersion() };
 }
 
 /** The `oauth` option of every server connection made by this cli. */

@@ -63,7 +63,7 @@ describe('integration/cluster-up', () => {
 
     try {
       // Wait for the cluster to spawn the node process for my-local server
-      await waitForOutput(getOut, /\[my-local\] → node .*my-local\.mjs/, 10000);
+      await waitForOutput(child, getOut, /\[my-local\] → node .*my-local\.mjs/);
       assert.ok(/\[my-local\].*my-local\.mjs/.test(getOut()), 'server spawn logged');
     } catch (error) {
       // Log stderr output for debugging on failure

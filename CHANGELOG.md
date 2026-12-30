@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.4] - 2026-12-29
+
+### Fixed
+
+- Requires @mcp-z/client 2.9.2 or later, so running the CLI's ES module build from node -e, node -p or a piped script no longer loads an older client that resolves from the current directory.
+- `manifest validate` says that an installed package does not export `./server.json` instead of reporting it as not found.
+- `--version` fails with the reason when the CLI's own `package.json` cannot be read, instead of printing `unknown`.
+
 ## [1.5.2] - 2026-12-29
 
 ### Fixed

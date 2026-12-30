@@ -126,7 +126,8 @@ async function validateServerConfig(serverName: string, serverConfig: ServerConf
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     if (error instanceof ServerNotFoundError) {
-      return { valid: false, severity: 'warning', message: `Cannot verify: server package not found (${reason})` };
+      const unexported = (error as { cause?: NodeJS.ErrnoException }).cause?.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED';
+      return { valid: false, severity: 'warning', message: `Cannot verify: ${unexported ? reason : `server package not found (${reason})`}` };
     }
     // The package is installed but its server.json is unreadable or invalid: that is a failure, not a missing package
     return { valid: false, severity: 'error', message: `Cannot read server.json for "${serverName}": ${reason}` };

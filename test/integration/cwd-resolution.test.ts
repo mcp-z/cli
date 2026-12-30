@@ -53,7 +53,7 @@ describe('integration/cwd-resolution', () => {
 
     try {
       // Expect the spawn log to include a relative path to test/lib/servers/my-local.mjs
-      await waitForOutput(getOut, /\[my-local\] → node .*my-local\.mjs/, 10000);
+      await waitForOutput(child, getOut, /\[my-local\] → node .*my-local\.mjs/);
       assert.match(getOut(), /\[my-local\].*my-local\.mjs/);
     } finally {
       await stopCli(child);

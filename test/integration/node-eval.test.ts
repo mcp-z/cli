@@ -27,10 +27,10 @@ describe('node -e', () => {
   });
 
   it('esm build from a directory with no node_modules above it', async () => {
-    // the eval's global require resolves from the cwd, so the cwd must be outside this repository; the index is not imported here because the published @mcp-z/client it loads has the same defect
+    // the eval's global require resolves from the cwd, so the cwd must be outside this repository
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'node-eval-'));
     try {
-      const specifier = url.pathToFileURL(path.join(root, 'dist', 'esm', 'lib', 'json-schema.js')).href;
+      const specifier = url.pathToFileURL(path.join(root, 'dist', 'esm', 'index.js')).href;
       await evalScript(`import(${JSON.stringify(specifier)}).then(function (m) { console.log(m.SCHEMA_URL); })`, cwd);
     } finally {
       fs.rmdirSync(cwd);

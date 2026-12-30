@@ -72,6 +72,14 @@ describe('integration/client-info without a readable package.json', () => {
     }
   });
 
+  it('--version fails naming the file', async () => {
+    await assert.rejects(run(process.execPath, [path.join(tempDir, 'dist', 'cjs', 'cli.js'), '--version']), (error: { stdout: string; stderr: string }) => {
+      assert.strictEqual(error.stdout, '');
+      assert.ok(error.stderr.includes(path.join(tempDir, 'package.json')), `expected stderr to name the package.json:\n${error.stderr}`);
+      return true;
+    });
+  });
+
   it('fails naming the file and sends no client info', async () => {
     const result = await run(process.execPath, [path.join(tempDir, 'dist', 'cjs', 'cli.js'), 'call-tool', 'rec', 'echo', '{}', '--config', path.join(tempDir, '.mcp.json')]).then(
       () => ({ code: 0, output: '' }),

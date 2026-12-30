@@ -15,7 +15,12 @@ function usage(name: string): string {
 // All failures exit ERROR_CODE: usage errors with the usage text, thrown errors with the message verbatim.
 export default async function cli(argv: string[], name: string): Promise<void> {
   if (argv[0] === '--version' || argv[0] === '-v') {
-    console.log(packageVersion());
+    try {
+      console.log(packageVersion());
+    } catch (err) {
+      console.error((err as Error).message);
+      process.exit(ERROR_CODE);
+    }
     return;
   }
   if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h') {

@@ -1,8 +1,13 @@
 import { validateCommand } from '@mcp-z/cli';
 import assert from 'assert';
+import { execFile } from 'child_process';
 import * as fs from 'fs';
 import { safeRmSync } from 'fs-remove-compat';
 import * as path from 'path';
+import { promisify } from 'util';
+
+const run = promisify(execFile);
+const CLI = path.resolve('dist', 'cjs', 'cli.js');
 
 describe('manifest validate command', () => {
   const tmpDir = path.join('.tmp', 'config-validate-tests');
@@ -218,6 +223,22 @@ describe('manifest validate command', () => {
         await assert.rejects(() => validateCommand(configFile), { code: 1 }, 'A broken server.json must not pass validation');
       } finally {
         process.chdir(originalCwd);
+        safeRmSync(projectDir, { recursive: true, force: true });
+      }
+    });
+
+    it('should warn that an installed package does not export server.json', async () => {
+      const projectDir = path.resolve(tmpDir, 'closed-server');
+      const pkgDir = path.join(projectDir, 'node_modules', '@scope', 'server-closed');
+      fs.mkdirSync(pkgDir, { recursive: true });
+      fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name: '@scope/server-closed', version: '1.0.0', exports: {} }));
+      fs.writeFileSync(path.join(pkgDir, 'server.json'), '{}');
+      fs.writeFileSync(path.join(projectDir, 'mcp.json'), JSON.stringify({ mcpServers: { '@scope/server-closed': { command: 'npx', env: {} } } }));
+
+      try {
+        const { stdout } = await run(process.execPath, [CLI, 'manifest', 'validate', 'mcp.json'], { cwd: projectDir, encoding: 'utf8' });
+        assert.ok(stdout.includes("@scope/server-closed: Cannot verify: Server '@scope/server-closed' is installed but does not export ./server.json"), stdout);
+      } finally {
         safeRmSync(projectDir, { recursive: true, force: true });
       }
     });

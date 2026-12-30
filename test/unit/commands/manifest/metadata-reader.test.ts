@@ -126,8 +126,9 @@ describe('MetadataReader', () => {
     afterEach(() => {
       try {
         fs.chmodSync(path.join(pkgDir, 'server.json'), 0o644);
-      } catch {
+      } catch (error) {
         // file not created by this test
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
       safeRmSync(projectDir, { recursive: true, force: true });
     });
@@ -142,14 +143,17 @@ describe('MetadataReader', () => {
       await assert.rejects(() => scanning.readServerMetadata('@scope/server-x'), { name: 'ServerNotFoundError' });
     });
 
-    it('should report an installed package that does not export server.json as not found', async () => {
+    it('should say an installed package does not export server.json', async () => {
       // A package of its own: Node caches each package.json by path, so rewriting server-x's would be ignored
       const closed = path.join(projectDir, 'node_modules', '@scope', 'server-closed');
       fs.mkdirSync(closed, { recursive: true });
       fs.writeFileSync(path.join(closed, 'package.json'), JSON.stringify({ name: '@scope/server-closed', version: '1.0.0', exports: {} }));
       fs.writeFileSync(path.join(closed, 'server.json'), '{}');
       const scanning = new MetadataReader({ moduleResolutionPaths: [projectDir], skipSchemaValidation: true });
-      await assert.rejects(() => scanning.readServerMetadata('@scope/server-closed'), { name: 'ServerNotFoundError' });
+      await assert.rejects(() => scanning.readServerMetadata('@scope/server-closed'), {
+        name: 'ServerNotFoundError',
+        message: "Server '@scope/server-closed' is installed but does not export ./server.json",
+      });
     });
 
     it('should propagate a read error on an installed server.json', async function () {

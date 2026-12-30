@@ -107,6 +107,7 @@ describe('unit/cluster-up-command', () => {
 
 import { spawn } from 'child_process';
 import getPort from 'get-port';
+import waitFor from '../../lib/wait-for.ts';
 import { waitForOutput } from '../../lib/wait-for-output.ts';
 
 /**
@@ -212,47 +213,29 @@ function getShutdownUrl(configPath: string): string {
   return url;
 }
 
-function waitForClose(child: ReturnType<typeof runUpHttpOnlyCommand>['child'], timeoutMs: number): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
-  let timer: NodeJS.Timeout | undefined;
-  return Promise.race([
-    new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => child.once('close', (code, signal) => resolve({ code, signal }))),
-    new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`CLI process did not close within ${timeoutMs}ms`)), timeoutMs);
-    }),
-  ]).finally(() => {
-    if (timer) clearTimeout(timer);
-  });
+function waitForClose(child: ReturnType<typeof runUpHttpOnlyCommand>['child']): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+  return new Promise((resolve) => child.once('close', (code, signal) => resolve({ code, signal })));
 }
 
 async function requestHttpShutdown(url: string): Promise<void> {
-  const response = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(2000) });
+  const response = await fetch(url, { method: 'POST' });
   await response.arrayBuffer();
   assert.strictEqual(response.status, 202, 'owned HTTP fixture should accept cooperative shutdown');
 }
 
-async function waitForHttpReady(shutdownUrl: string, timeoutMs = 10000): Promise<void> {
+function waitForHttpReady(shutdownUrl: string): Promise<true> {
   const readyUrl = new URL('/mcp', shutdownUrl);
-  const deadline = Date.now() + timeoutMs;
-  let lastError: unknown;
-
-  while (Date.now() < deadline) {
-    const controller = new AbortController();
-    const requestTimer = setTimeout(() => controller.abort(), 500);
+  return waitFor(`the HTTP server at ${readyUrl.href}`, async () => {
     try {
-      const response = await fetch(readyUrl, { signal: controller.signal });
+      const response = await fetch(readyUrl);
       await response.arrayBuffer();
-      if (response.status === 405) return;
-      lastError = new Error(`HTTP server readiness endpoint returned ${response.status}`);
+      return response.status === 405 ? true : undefined;
     } catch (error) {
-      lastError = error;
-    } finally {
-      clearTimeout(requestTimer);
+      const code = ((error as { cause?: NodeJS.ErrnoException }).cause ?? {}).code;
+      if (code !== 'ECONNREFUSED' && code !== 'ECONNRESET') throw error;
+      return undefined;
     }
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-
-  const detail = lastError instanceof Error ? lastError.message : String(lastError);
-  throw new Error(`HTTP fixture did not become ready within ${timeoutMs}ms: ${detail}`);
+  });
 }
 
 describe('integration/up-http-only-command', () => {
@@ -262,7 +245,7 @@ describe('integration/up-http-only-command', () => {
     let closed = false;
     try {
       // Wait for HTTP server to spawn
-      await waitForOutput(getOut, /\[echo-http\] → node .*echo-http\.mjs/, 10000);
+      await waitForOutput(child, getOut, /\[echo-http\] → node .*echo-http\.mjs/);
       await waitForHttpReady(getShutdownUrl(tmpCfg));
       assert.ok(/\[echo-http\].*echo-http\.mjs/.test(getOut()), 'HTTP server spawn logged');
 
@@ -271,7 +254,7 @@ describe('integration/up-http-only-command', () => {
       assert.ok(!out.includes('echo-stdio'), 'stdio server should not be spawned by up --http-only command');
 
       await requestHttpShutdown(getShutdownUrl(tmpCfg));
-      const result = await waitForClose(child, 5000);
+      const result = await waitForClose(child);
       closed = true;
       assert.strictEqual(result.code, 0, 'CLI should exit after its owned HTTP process closes');
     } catch (error) {
@@ -291,10 +274,10 @@ describe('integration/up-http-only-command', () => {
     let closed = false;
     try {
       // Wait for server to start
-      await waitForOutput(getOut, /\[echo-http\] → node .*echo-http\.mjs/, 10000);
+      await waitForOutput(child, getOut, /\[echo-http\] → node .*echo-http\.mjs/);
       await waitForHttpReady(getShutdownUrl(tmpCfg));
 
-      const closePromise = waitForClose(child, 5000);
+      const closePromise = waitForClose(child);
       if (process.platform === 'win32') {
         await requestHttpShutdown(getShutdownUrl(tmpCfg));
       } else if (child.pid && child.exitCode === null && child.signalCode === null) {

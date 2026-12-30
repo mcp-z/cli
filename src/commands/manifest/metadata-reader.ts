@@ -57,7 +57,7 @@ export interface MetadataReaderOptions {
 // sends the ESM build down the CJS branch there; only the CJS build has module-scoped bindings that differ from the globals.
 const _require = typeof require !== 'undefined' && require !== global.require ? require : Module.createRequire(import.meta.url);
 
-/** The named server has no server.json installed (as opposed to one that exists but is unreadable or invalid). */
+/** The named server offers no server.json (as opposed to one that exists but is unreadable or invalid). */
 export class ServerNotFoundError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message);
@@ -71,7 +71,7 @@ function isMissing(error: unknown): boolean {
   return (error as NodeJS.ErrnoException)?.code === 'ENOENT';
 }
 
-/** Resolution or read failures that mean the package or its server.json is simply not there. */
+/** Resolution or read failures that mean there is no server.json to verify against. */
 function isNotInstalled(error: unknown): boolean {
   const code = (error as NodeJS.ErrnoException)?.code;
   return code === 'MODULE_NOT_FOUND' || code === 'ENOENT' || code === 'ERR_PACKAGE_PATH_NOT_EXPORTED';
@@ -109,7 +109,9 @@ export class MetadataReader {
       } catch (error) {
         // Only "not installed / no server.json" means not found; a permissions or other read error must surface
         if (isNotInstalled(error)) {
-          throw new ServerNotFoundError(`Server '${serverName}' not found in node_modules`, { cause: error });
+          const unexported = (error as NodeJS.ErrnoException).code === 'ERR_PACKAGE_PATH_NOT_EXPORTED';
+          const reason = unexported ? 'is installed but does not export ./server.json' : 'not found in node_modules';
+          throw new ServerNotFoundError(`Server '${serverName}' ${reason}`, { cause: error });
         }
         throw error;
       }
