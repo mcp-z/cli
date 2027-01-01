@@ -23,6 +23,8 @@ describe('read-resource command (integration)', () => {
       { uri: 'fixture://second', mimeType: 'text/plain', text: 'Second text entry' },
       { uri: 'fixture://binary', mimeType: 'application/octet-stream', blob: 'AAEC' },
       { uri: 'fixture://unknown', blob: 'c2Vjb25k' },
+      // 'hi' is 2 bytes; its base64 carries one '=' of padding (4 characters)
+      { uri: 'fixture://padded', mimeType: 'text/x-padded', blob: 'aGk=' },
     ],
   };
   let tempDir: string;
@@ -82,7 +84,7 @@ await server.connect(new StdioServerTransport());
         console.log = originalLog;
       }
 
-      assert.deepStrictEqual(output.slice(output.indexOf('Content:')), ['Content:', 'First text entry', 'Content:', 'Second text entry', 'Blob content (application/octet-stream): 4 bytes', 'Blob content (unknown type): 8 bytes']);
+      assert.deepStrictEqual(output.slice(output.indexOf('Content:')), ['Content:', 'First text entry', 'Content:', 'Second text entry', 'Blob content (application/octet-stream): 3 bytes', 'Blob content (unknown type): 6 bytes', 'Blob content (text/x-padded): 2 bytes']);
     });
 
     it('preserves all entries and metadata with JSON formatting', async () => {

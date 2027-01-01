@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.5.5] - 2026-12-31
+
+### Fixed
+
+- `read-resource` prints the real size of a binary resource, instead of the longer size of its base64 text.
+
 ## [1.5.4] - 2026-12-29
 
 ### Fixed

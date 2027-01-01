@@ -89,7 +89,7 @@ export async function readResourceCommand(opts: ReadResourceOptions): Promise<vo
           console.log('Content:');
           console.log(content.text);
         } else if ('blob' in content) {
-          console.log(`Blob content (${content.mimeType || 'unknown type'}): ${content.blob.length} bytes`);
+          console.log(`Blob content (${content.mimeType || 'unknown type'}): ${Buffer.byteLength(content.blob, 'base64')} bytes`);
         }
       }
     }
